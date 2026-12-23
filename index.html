@@ -7,7 +7,7 @@
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    background-color: #06030a;
+    background-color: #050208;
     overflow: hidden;
     display: flex;
     justify-content: center;
@@ -32,90 +32,138 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-const text = "я тебя люблю милая • ";
-let time = 0;
+const phrase = "я тебя люблю милая";
+const particles = [];
 
-// Математическая формула сердца
-function getHeartPoint(t) {
+// Формула классического сердца
+function heartPos(t) {
   const x = 16 * Math.pow(Math.sin(t), 3);
   const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
   return { x, y };
 }
 
-function draw() {
-  // Полупрозрачный фон для лёгкого шлейфа
-  ctx.fillStyle = 'rgba(6, 3, 10, 0.32)';
+// 1. Внешний объёмный контур из переплетающихся колец (как на фото)
+const ringPoints = 150;
+for (let i = 0; i < ringPoints; i++) {
+  const t = (i / ringPoints) * Math.PI * 2;
+  const pt = heartPos(t);
+  particles.push({
+    type: 'ring',
+    t: t,
+    hx: pt.x,
+    hy: pt.y,
+    startX: (Math.random() - 0.5) * 90,
+    startY: (Math.random() - 0.5) * 90,
+    delay: (i / ringPoints) * 0.45,
+    word: phrase,
+    size: 11,
+    hueOffset: (i / ringPoints) * 45
+  });
+}
+
+// 2. Внутреннее заполнение из рассыпанных фраз "я тебя люблю милая"
+const innerCount = 190;
+for (let i = 0; i < innerCount; i++) {
+  const t = Math.random() * Math.PI * 2;
+  // Распределяем плотнее ближе к краям и равномерно внутри
+  const r = Math.pow(Math.random(), 0.55) * 0.92;
+  const pt = heartPos(t);
+  particles.push({
+    type: 'inner',
+    t: t,
+    hx: pt.x * r,
+    hy: pt.y * r,
+    startX: (Math.random() - 0.5) * 110,
+    startY: (Math.random() - 0.5) * 110,
+    delay: 0.15 + Math.random() * 0.55,
+    word: phrase,
+    size: 7 + Math.random() * 4.5,
+    alphaBase: 0.3 + Math.random() * 0.65,
+    hueOffset: Math.random() * 50,
+    phase: Math.random() * Math.PI * 2
+  });
+}
+
+let startTime = null;
+
+// Плавное замедление в конце открытия
+function easeOutCubic(x) {
+  return 1 - Math.pow(1 - x, 3);
+}
+
+function draw(timestamp) {
+  if (!startTime) startTime = timestamp;
+  const elapsed = (timestamp - startTime) / 1000; // время в секундах
+
+  ctx.fillStyle = 'rgba(5, 2, 8, 0.35)';
   ctx.fillRect(0, 0, width, height);
 
   const cx = width / 2;
-  const cy = height / 2 - 10;
-  // Адаптивный размер под экран телефона или ПК
-  const baseScale = Math.min(width, height) / 38;
-  // Мягкое сердцебиение
-  const pulse = 1 + Math.sin(time * 2.5) * 0.055;
+  const cy = height / 2 - 12;
+  const baseScale = Math.min(width, height) / 36;
 
-  const layers = 11; // Количество вложенных контуров сердца
+  // Мягкое, спокойное дыхание сердца после раскрытия
+  const breathe = elapsed > 2.2 ? 1 + Math.sin((elapsed - 2.2) * 1.6) * 0.035 : 1;
+
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  for (let l = layers; l >= 1; l--) {
-    const progress = l / layers; // от центра (0) к краю (1)
-    const scale = baseScale * (0.28 + 0.72 * progress) * pulse;
-    
-    // Количество букв на каждом контуре
-    const points = Math.floor(32 + progress * 75);
-    const fontSize = Math.max(8, Math.floor(9 + progress * 4.5));
-    ctx.font = `bold ${fontSize}px monospace`;
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
 
-    // Скорость прокрутки текста по контуру (чередуем направление для красоты)
-    const direction = l % 2 === 0 ? 1 : -1;
-    const scrollOffset = time * 14 * direction;
+    // Плавная анимация раскрытия (занимает около 2.6 секунд)
+    const rawProgress = Math.max(0, Math.min(1, (elapsed - p.delay) / 2.0));
+    const progress = easeOutCubic(rawProgress);
 
-    for (let i = 0; i < points; i++) {
-      // Угол точки на контуре сердца
-      const t = (i / points) * Math.PI * 2;
-      const pt = getHeartPoint(t);
+    if (progress <= 0.01) continue;
 
-      const x = cx + pt.x * scale;
-      const y = cy + pt.y * scale;
+    // Лёгкое покачивание на месте (очень медленное)
+    const floatX = Math.sin(elapsed * 0.7 + p.t * 3) * 0.18 * progress;
+    const floatY = Math.cos(elapsed * 0.6 + p.t * 2) * 0.18 * progress;
 
-      // Плавный переход цветов от ярко-розового (325) к неоново-фиолетовому (275)
-      const hue = 325 - progress * 50 + Math.sin(time + l * 0.5) * 12;
-      const lightness = 52 + (1 - progress) * 28;
-      const alpha = Math.max(0.25, 0.95 - progress * 0.45);
+    const curX = p.startX + (p.hx - p.startX) * progress + floatX;
+    const curY = p.startY + (p.hy - p.startY) * progress + floatY;
 
-      ctx.fillStyle = `hsla(${hue}, 90%, ${lightness}%, ${alpha})`;
-      
-      // Лёгкое неоновое свечение для внешнего контура
-      if (l === layers) {
-        ctx.shadowColor = `hsla(${hue}, 100%, 65%, 0.8)`;
-        ctx.shadowBlur = 8;
-      } else {
-        ctx.shadowBlur = 0;
-      }
+    const x = cx + curX * baseScale * breathe;
+    const y = cy + curY * baseScale * breathe;
 
-      // Вычисляем нужную букву с учётом прокрутки
-      const charIndex = Math.floor(Math.abs(i + scrollOffset + l * 3)) % text.length;
-      const char = text[charIndex];
+    // Розово-фиолетовый перелив
+    const hue = 328 - p.hueOffset + Math.sin(elapsed * 0.8 + p.t) * 10;
 
-      ctx.fillText(char, x, y);
+    if (p.type === 'ring') {
+      // Эффект объёмных спиральных колец по контуру (как на скриншоте)
+      const ringRadius = baseScale * 0.85 * progress;
+      const angle = p.t * 8 + elapsed * 0.45; // медленное вращение ленты
+      const rx = x + Math.cos(angle) * ringRadius * 0.5;
+      const ry = y + Math.sin(angle) * ringRadius * 0.5;
+
+      ctx.strokeStyle = `hsla(${hue}, 90%, 68%, ${0.42 * progress})`;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.ellipse(x, y, ringRadius * 0.65, ringRadius * 0.4, p.t, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Медленно идущая буква вдоль контура
+      const charIdx = Math.floor(i + elapsed * 1.8) % p.word.length;
+      ctx.fillStyle = `hsla(${hue}, 95%, 78%, ${0.9 * progress})`;
+      ctx.font = `bold ${Math.floor(baseScale * 0.75)}px monospace`;
+      ctx.fillText(p.word[charIdx], rx, ry);
+    } else {
+      // Внутренние целые фразы "я тебя люблю милая"
+      const twinkle = 0.75 + 0.25 * Math.sin(elapsed * 1.4 + p.phase);
+      const alpha = p.alphaBase * progress * twinkle;
+      const fontSize = Math.max(7, Math.floor((p.size / 11) * baseScale * 0.72));
+
+      ctx.fillStyle = `hsla(${hue}, 88%, 70%, ${alpha})`;
+      ctx.font = `bold ${fontSize}px monospace`;
+      ctx.fillText(p.word, x, y);
     }
   }
 
-  // Тёплая пульсирующая надпись в самом центре
-  ctx.shadowColor = 'rgba(255, 105, 180, 0.9)';
-  ctx.shadowBlur = 15;
-  ctx.fillStyle = '#ffd6eb';
-  const centerFontSize = Math.max(12, Math.floor(baseScale * 1.1));
-  ctx.font = `bold ${centerFontSize}px monospace`;
-  ctx.fillText('♥', cx, cy + 4);
-  ctx.shadowBlur = 0;
-
-  time += 0.025;
   requestAnimationFrame(draw);
 }
 
-draw();
+requestAnimationFrame(draw);
 </script>
 </body>
 </html>
